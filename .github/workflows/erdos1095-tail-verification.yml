@@ -1,0 +1,93 @@
+name: Check Erdős–Selfridge tail certificates
+
+on:
+  push:
+    branches: [codex/erdos1095-tail-verification]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: research/erdos-1095-uniform-lcm
+
+jobs:
+  build-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - name: Compile the core checker and candidate list
+        run: |
+          set -eu
+          export LEAN_PATH="$PWD/tail-build"
+          mkdir -p "$LEAN_PATH"
+          for module in IntervalDigits CompactCertificateData TailCertificateData TailBaseList; do
+            lean -j1 -s 131072 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$module.olean" "$SOURCE/$module.lean"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tail-inputs
+          path: tail-build/
+          retention-days: 7
+
+  replay:
+    needs: build-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        module:
+          - TailBaseCatalogue
+          - TailRows201To216
+          - TailRows217To232
+          - TailRows233To248
+          - TailRows249To264
+          - TailRows265To280
+          - TailRows281To296
+          - TailRows297To312
+          - TailRows313To328
+          - TailRows329To344
+          - TailRows345To360
+          - TailRows361To376
+          - TailRows377To392
+          - TailRows393To408
+          - TailRows409To424
+          - TailRows425To440
+          - TailRows441To448
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tail-inputs
+          path: tail-build
+      - name: Compile and replay certificate proof
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          set -eu
+          export LEAN_PATH="$PWD/tail-build"
+          lean -j1 -s 131072 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$MODULE.olean" "$SOURCE/$MODULE.lean"
+          leanchecker -v "$MODULE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof-${{ matrix.module }}
+          path: tail-build/${{ matrix.module }}.olean
+          retention-days: 7

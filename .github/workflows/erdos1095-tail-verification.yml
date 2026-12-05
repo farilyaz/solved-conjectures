@@ -27,6 +27,8 @@ jobs:
       - name: Compile the core checker and candidate list
         run: |
           set -eu
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
           export LEAN_PATH="$PWD/tail-build"
           mkdir -p "$LEAN_PATH"
           for module in IntervalDigits CompactCertificateData TailCertificateData TailBaseList; do
@@ -83,6 +85,8 @@ jobs:
           MODULE: ${{ matrix.module }}
         run: |
           set -eu
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
           export LEAN_PATH="$PWD/tail-build"
           lean -j1 -s 131072 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$MODULE.olean" "$SOURCE/$MODULE.lean"
           leanchecker -v "$MODULE"

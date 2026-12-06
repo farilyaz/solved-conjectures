@@ -359,7 +359,8 @@ private theorem sievePrefixTrace_exact :
   have h16 := h15.append (checkSievePrefixBatch_sound prefixBatch16_checked)
     (show 0 ≤ 3850500 by decide) (show 3850500 ≤ 4000000 by decide)
   intro row hr
-  simpa only [SievePrefix.zero_add] using h16.rowExact row hr
+  rw [h16.rowExact row hr, SievePrefix.zero_add]
+  rfl
 
 /-- Every proposed block total equals its exact sum over the certified prime catalogue. -/
 theorem finiteSieveTotals_exact :

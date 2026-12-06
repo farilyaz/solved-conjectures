@@ -5,8 +5,6 @@ set_option autoImplicit false
 
 namespace ErdosSelfridgeInterval
 
-deriving instance Lean.ToExpr for SievePrefix, SievePrefixRow, SieveBlockPrefixIndices
-
 private structure SievePrefixProposal where
   rows : List SievePrefixRow
   indices : List SieveBlockPrefixIndices

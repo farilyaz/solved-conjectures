@@ -48,6 +48,7 @@ structure SievePrefixRow where
   cutoff : Nat
   length : Nat
   totals : SievePrefix
+  deriving Lean.ToExpr
 
 private def sameTotals (a b : SievePrefix) : Bool :=
   a.lowBits == b.lowBits && a.highBits == b.highBits && a.squares == b.squares &&
@@ -150,6 +151,7 @@ structure SieveBlockPrefixIndices where
   omittedAbove : Nat
   lower : Nat
   upper : Nat
+  deriving Lean.ToExpr
 
 def readSieveBlockTotals (rows : Array SievePrefixRow)
     (block : SieveBlock) (indices : SieveBlockPrefixIndices) : Option SieveTotals := do

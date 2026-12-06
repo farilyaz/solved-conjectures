@@ -1,0 +1,97 @@
+name: Check finite-sieve prime windows
+
+on:
+  push:
+    branches: [codex/erdos1095-prime-windows]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: research/erdos-1095-uniform-lcm
+
+jobs:
+  build-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - name: Check the prime-window evaluator and first block
+        run: |
+          set -eu
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
+          export LEAN_PATH="$PWD/sieve-build"
+          mkdir -p "$LEAN_PATH"
+          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData; do
+            lean -j1 -s 131072 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$module.olean" "$SOURCE/$module.lean"
+          done
+          leanchecker -v SievePrimeMask SievePrimeWindowsData
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sieve-inputs
+          path: sieve-build/
+          retention-days: 7
+
+  replay:
+    needs: build-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        module:
+          - SieveWindows01
+          - SieveWindows02
+          - SieveWindows03
+          - SieveWindows04
+          - SieveWindows05
+          - SieveWindows06
+          - SieveWindows07
+          - SieveWindows08
+          - SieveWindows09
+          - SieveWindows10
+          - SieveWindows11
+          - SieveWindows12
+          - SieveWindows13
+          - SieveWindows14
+          - SieveWindows15
+          - SieveWindows16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: sieve-inputs
+          path: sieve-build
+      - name: Compile and replay the verified windows
+        env:
+          MODULE: ${{ matrix.module }}
+        run: |
+          set -eu
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
+          export LEAN_PATH="$PWD/sieve-build"
+          lean -j1 -s 131072 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$MODULE.olean" "$SOURCE/$MODULE.lean"
+          leanchecker -v "$MODULE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof-${{ matrix.module }}
+          path: sieve-build/${{ matrix.module }}.olean
+          retention-days: 7

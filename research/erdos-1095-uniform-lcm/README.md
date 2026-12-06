@@ -16,14 +16,25 @@ If you use this classification, please cite Cinna Davis’s project and the resu
 
 The [combined classification](FiniteClassificationThrough100000.lean) checks all 448 certificate rows and gives exactly the exceptions 2, 3 and 6 through index 100,000. For the final 248 rows, [TailBaseCatalogue.lean](TailBaseCatalogue.lean) certifies that the shared list retains every prime in the witness range. [TailCertificateSoundness.lean](TailCertificateSoundness.lean) checks the LCM lower bound by multiplying only coprime factors that divide the source LCM. The [hosted run](https://github.com/farilyaz/solved-conjectures/actions/runs/47554404022) strictly compiled and replayed the 16 final batch modules and the shared catalogue.
 
-[SieveBlockGeometry.lean](SieveBlockGeometry.lean) reconstructs all 740 blocks from the schedule in `bridge.py`. It checks the range and separation inequalities for every block and proves coverage of every index from 100,000 through 4,000,000. It also derives the scaled discrepancy bound from the integer margin inequality. The prime sums, verification of the margins and the passage from the sieve bounds to witnesses remain to be formalized.
+### Finite-sieve arithmetic
+
+[SieveBlockGeometry.lean](SieveBlockGeometry.lean) reconstructs all 740 blocks from the schedule in `bridge.py`. It proves their coverage of 100,000 through 4,000,000, the range and separation inequalities, and the scaled discrepancy bound from the integer margin.
+
+[SieveMargins.lean](SieveMargins.lean) reads the five proposed totals per block from `bridge.py --emit-block-totals`. Lean checks the arithmetic of every proposed margin and proves that the minimum is 463 bits. [SieveMarginArithmetic.lean](SieveMarginArithmetic.lean) derives the funding and discrepancy bounds under the explicit assumption that the proposed totals equal the sums over the supplied bases. [SieveDensityCap.lean](SieveDensityCap.lean) proves the rounding bound for the scaled rational density under the same exact-totals hypothesis.
+
+[SieveResidueCounts.lean](SieveResidueCounts.lean) proves the exact count of one residue class among the first positive multipliers and the corresponding discrepancy bound of one.
+
+[SievePrimeMask.lean](SievePrimeMask.lean) specifies the composite mask using divisibility by trial primes. [SievePrimeWindowsSoundness.lean](SievePrimeWindowsSoundness.lean) proves that checked windows contain exactly their primes, and certifies all five prime-dependent totals and the funding and density bounds for the first block, from 100,000 through 100,500. [FiniteSievePrimeList.lean](FiniteSievePrimeList.lean) combines the contiguous windows into a duplicate-free list of all primes up to 4,000,000. All 16 numerical window modules passed compilation and kernel replay in the [hosted verification run](https://github.com/farilyaz/solved-conjectures/actions/runs/47647742285).
+
+[SievePrefixSums.lean](SievePrefixSums.lean) expresses the five block totals as differences of four prime prefixes. [SievePrefixTrace.lean](SievePrefixTrace.lean) proves that a trace which assigns each prime to its cutoff interval yields exact prefix values. The `bridge.py --emit-prefix-trace` command emits the 2,960 proposed rows for all block cutoffs. The remaining tasks are to check those rows in Lean and recover the exact totals for all 740 blocks, bound the combined residue-class discrepancy, and complete the witness-existence argument.
 
 Run from the repository root with the pinned toolchain.
 
 ```sh
 cd lean
 lake exe cache get Mathlib.Data.Nat.Choose.Lucas Mathlib.Data.Nat.Prime.Factorial \
-  Mathlib.Algebra.GCDMonoid.Finset Mathlib.Order.Interval.Finset.Nat
+  Mathlib.Algebra.GCDMonoid.Finset Mathlib.Order.Interval.Finset.Nat Mathlib.Data.Rat.Cast.Order \
+  Mathlib.Data.Nat.Prime.Defs Mathlib.Data.List.Nodup
 lake env sh <<'SH'
 set -eu
 src=../research/erdos-1095-uniform-lcm
@@ -32,19 +43,21 @@ export LEAN_PATH="$build${LEAN_PATH:+:$LEAN_PATH}"
 modules="IntervalDigits IntervalWitnesses CertificateRows SmallIndices
 CompactCertificateData CompactRows CompactRowsMore CompactCertificateSoundness FiniteClassification
 CompactRows101To128 CompactRows129To160 CompactRows161To200
-FiniteClassificationThrough10247 SieveBlockGeometry
-TailCertificateData TailBaseList TailBaseCatalogue TailCertificateSoundness"
+FiniteClassificationThrough10247 SieveBlockGeometry SieveMargins SieveMarginArithmetic
+SieveDensityCap SieveResidueCounts SievePrimeMask SievePrimeWindowsData
+SievePrimeWindowsSoundness SievePrefixSums SievePrefixTrace TailCertificateData TailBaseList TailBaseCatalogue TailCertificateSoundness"
 for module in $modules; do
   lean -DwarningAsError=true -j1 -s 131072 -R "$src" -o "$build/$module.olean" "$src/$module.lean"
 done
-for file in "$src"/TailRows*.lean; do
+for file in "$src"/TailRows*.lean "$src"/SieveWindows[0-9][0-9].lean; do
   module=$(basename "$file" .lean)
   lean -DwarningAsError=true -j1 -s 131072 -R "$src" -o "$build/$module.olean" "$file"
   leanchecker -v "$module"
 done
-module=FiniteClassificationThrough100000
-lean -DwarningAsError=true -j1 -s 131072 -R "$src" -o "$build/$module.olean" "$src/$module.lean"
-for module in $modules FiniteClassificationThrough100000; do
+for module in FiniteClassificationThrough100000 FiniteSievePrimeList; do
+  lean -DwarningAsError=true -j1 -s 131072 -R "$src" -o "$build/$module.olean" "$src/$module.lean"
+done
+for module in $modules FiniteClassificationThrough100000 FiniteSievePrimeList; do
   leanchecker -v "$module"
 done
 SH

@@ -2,7 +2,7 @@
 
 ## Erdős–Selfridge least-common-multiple witnesses
 
-Research checkpoint. Lean checks all 448 witness rows and classifies the bound through index 100,000, with exactly the exceptions 2, 3 and 6. It also checks the 740 finite-sieve blocks and the arithmetic consequence of the integer margin. The sieve estimates and witness-existence argument beyond 100,000 remain open formalization tasks. [Scope and commands](../research/erdos-1095-uniform-lcm/README.md#lean-interval-certificate-checkpoint).
+Lean checks all 448 witness rows and classifies the range through index 100,000, with exceptions 2, 3 and 6. It certifies the prime catalogue through 4,000,000 and verifies the five prime-dependent totals and their funding and density bounds for the first sieve block. The prefix-trace checker supports extending the exact-total verification to all 740 blocks. The combined sieve discrepancy and witness-existence steps remain open formalization tasks. [Scope and commands](../research/erdos-1095-uniform-lcm/README.md#lean-interval-certificate-checkpoint).
 
 ## Sagan–Wilson’s plactic coefficient-mode conjecture
 

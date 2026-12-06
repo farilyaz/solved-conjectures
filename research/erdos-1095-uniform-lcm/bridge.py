@@ -1,4 +1,5 @@
 """Certify g(k) < L_k on blocks of consecutive integers by a finite sieve."""
+from argparse import ArgumentParser
 from bisect import bisect_right
 from itertools import accumulate
 from math import isqrt
@@ -35,32 +36,73 @@ def block(a, b, y, z):
     """Augment primes up to y. Omit primes in (z,a]. Bound every k in [a,b]."""
     if not (3 <= y < z < a <= b and z * 2 > b and y * y > 2 * b and 2 * (b-z+1) < z):
         return None
-    i, j, m, n = (bisect_right(primes, x) for x in (y, z, a, b))
-    H = log_lo[m] - log_lo[j] - log_hi[i]
+    omitted_bits, small_bits, retained_squares, omitted_inverse, omitted_count = block_totals(a, b, y, z)
+    H = omitted_bits - small_bits
     # Retained large primes have bad density at most b/p^2. Omitted primes
     # have bad density at most (b+1)/p - 1 from their two Lucas digits.
-    bad = b * (squares[j] - squares[i] + squares[n] - squares[m])
-    bad += (b + 1) * (inverse[m] - inverse[j]) - SCALE * (m - j)
+    bad = b * retained_squares + (b + 1) * omitted_inverse - SCALE * omitted_count
     M = max(1, ceildiv(bad, SCALE))
     r = 6 * M - 1
     margin = H - 2 * r * b.bit_length() - 3 * M - 3
     return margin, M, H, y, z
 
 
-def verify(start):
+def block_totals(a, b, y, z):
+    """Return the five prefix-sum differences used by the integer margin."""
+    i, j, m, n = (bisect_right(primes, x) for x in (y, z, a, b))
+    return (
+        log_lo[m] - log_lo[j],
+        log_hi[i],
+        squares[j] - squares[i] + squares[n] - squares[m],
+        inverse[m] - inverse[j],
+        m - j,
+    )
+
+
+def blocks(start):
     a = start
-    count = 0
-    smallest_margin = None
     while a <= LIMIT:
         b = min(LIMIT, a + a // 200)
-        result = block(a, b, a // 72, a - a // 16)
+        yield a, b, a // 72, a - a // 16
+        a = b + 1
+
+
+def prefix_trace(start):
+    """Propose interval lengths and running totals at all block cutoffs."""
+    cutoffs = sorted({cutoff for parameters in blocks(start) for cutoff in parameters})
+    previous = 0
+    for cutoff in cutoffs:
+        count = bisect_right(primes, cutoff)
+        yield (cutoff, count - previous, log_lo[count], log_hi[count],
+               squares[count], inverse[count], count)
+        previous = count
+
+
+def verify(start):
+    count = 0
+    smallest_margin = None
+    for a, b, y, z in blocks(start):
+        result = block(a, b, y, z)
         if not result or result[0] < 0:
             raise ValueError((a, b, result))
         smallest_margin = result[0] if smallest_margin is None else min(smallest_margin, result[0])
-        a = b + 1
         count += 1
     print(f'Checked {start} through {LIMIT} in {count} blocks. Minimum bit margin {smallest_margin}.')
 
 
 if __name__ == '__main__':
-    verify(100_000)
+    parser = ArgumentParser(description=__doc__)
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--emit-block-totals', action='store_true',
+                        help='print the five untrusted numeric inputs per block for Lean')
+    output.add_argument('--emit-prefix-trace', action='store_true',
+                        help='print the proposed cutoff intervals and running totals for Lean')
+    args = parser.parse_args()
+    if args.emit_block_totals:
+        for parameters in blocks(100_000):
+            print(*block_totals(*parameters))
+    elif args.emit_prefix_trace:
+        for row in prefix_trace(100_000):
+            print(*row)
+    else:
+        verify(100_000)

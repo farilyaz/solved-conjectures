@@ -1,80 +1,25 @@
 import FiniteSievePrimeData
-import SievePrefixTrace
+import SievePrefixBatch00
+import SievePrefixBatch01
+import SievePrefixBatch02
+import SievePrefixBatch03
+import SievePrefixBatch04
+import SievePrefixBatch05
+import SievePrefixBatch06
+import SievePrefixBatch07
+import SievePrefixBatch08
+import SievePrefixBatch09
+import SievePrefixBatch10
+import SievePrefixBatch11
+import SievePrefixBatch12
+import SievePrefixBatch13
+import SievePrefixBatch14
+import SievePrefixBatch15
+import SievePrefixBatch16
 
 set_option autoImplicit false
 
 namespace ErdosSelfridgeInterval
-
-private structure SieveBlockPrefixes where
-  cutoff : SievePrefix
-  omittedAbove : SievePrefix
-  lower : SievePrefix
-  upper : SievePrefix
-  deriving Lean.ToExpr
-
-private structure SievePrefixProposal where
-  batches : List (List SievePrefixRow)
-  inputs : List SieveBlockPrefixes
-  deriving Lean.ToExpr
-
-private def sievePrefixBoundaries : List Nat :=
-  (List.range 16).map (fun i => 100500 + i * 250000) ++ [4000000]
-
-open Lean Elab Term in
-/-- Propose the prefix rows and the four values requested by each block. -/
-local elab "readSievePrefixProposal" : term => do
-  let source : System.FilePath := ⟨← getFileName⟩
-  let some directory := source.parent
-    | throwError "cannot locate the finite-sieve verifier"
-  let proc ← IO.Process.output {
-    cmd := "python3"
-    args := #["bridge.py", "--emit-prefix-trace"] ++
-      sievePrefixBoundaries.toArray.map (fun n => "--prefix-boundary=" ++ toString n)
-    cwd := some directory
-  }
-  if proc.exitCode != 0 then
-    throwError "bridge.py failed: {proc.stderr}"
-  let rows ← (proc.stdout.trimAscii.toString.splitOn "\n").mapM fun line => do
-    let some [cutoff, length, low, high, squares, inverse, count] :=
-        (line.splitOn " ").mapM String.toNat?
-      | throwError "invalid prefix trace row: {line}"
-    return (⟨cutoff, length, ⟨low, high, squares, inverse, count⟩⟩ : SievePrefixRow)
-  let table := rows.toArray
-  let atCutoff (cutoff : Nat) : TermElabM SievePrefix := do
-    let some row := table.find? (fun row => row.cutoff == cutoff)
-      | throwError "missing prefix at cutoff {cutoff}"
-    return row.totals
-  let inputs : List SieveBlockPrefixes ← finiteSieveBlocks.mapM fun block => do
-    return ⟨← atCutoff block.cutoff, ← atCutoff block.omittedAbove,
-      ← atCutoff block.lower, ← atCutoff block.upper⟩
-  let batches := (0 :: sievePrefixBoundaries).zip sievePrefixBoundaries |>.map fun (lo, hi) =>
-    rows.filter fun row => lo < row.cutoff && row.cutoff ≤ hi
-  return toExpr (⟨batches, inputs⟩ : SievePrefixProposal)
-
-set_option maxRecDepth 131072 in
-private noncomputable def sievePrefixProposal : SievePrefixProposal := readSievePrefixProposal
-
-private noncomputable def sieveBatchRows (i : Nat) : List SievePrefixRow :=
-  sievePrefixProposal.batches[i]?.getD []
-
-private noncomputable def sieveTraceRows : List SievePrefixRow :=
-  sieveBatchRows 0 ++
-    sieveBatchRows 1 ++
-    sieveBatchRows 2 ++
-    sieveBatchRows 3 ++
-    sieveBatchRows 4 ++
-    sieveBatchRows 5 ++
-    sieveBatchRows 6 ++
-    sieveBatchRows 7 ++
-    sieveBatchRows 8 ++
-    sieveBatchRows 9 ++
-    sieveBatchRows 10 ++
-    sieveBatchRows 11 ++
-    sieveBatchRows 12 ++
-    sieveBatchRows 13 ++
-    sieveBatchRows 14 ++
-    sieveBatchRows 15 ++
-    sieveBatchRows 16
 
 private def blockRequests :
     List (SieveBlock × SieveTotals) → List SieveBlockPrefixes → List (Nat × SievePrefix)
@@ -202,125 +147,6 @@ private theorem sieveBlockRequests_checked (kind : SieveCutoff) :
     checkRequests (columnRequests kind sieveMarginRecords sievePrefixProposal.inputs)
       (sieveTraceRows.map (fun r => (r.cutoff, r.totals))) = true := by
   cases kind <;> decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch00_checked :
-    checkSievePrefixBatch 0 100500 SievePrefix.zero
-      firstBlockPrimeList (sieveBatchRows 0) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch01_checked :
-    checkSievePrefixBatch 100500 350500 (lastSievePrefix (sieveBatchRows 0))
-      (primeWindowValues sieveWindows01) (sieveBatchRows 1) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch02_checked :
-    checkSievePrefixBatch 350500 600500 (lastSievePrefix (sieveBatchRows 1))
-      (primeWindowValues sieveWindows02) (sieveBatchRows 2) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch03_checked :
-    checkSievePrefixBatch 600500 850500 (lastSievePrefix (sieveBatchRows 2))
-      (primeWindowValues sieveWindows03) (sieveBatchRows 3) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch04_checked :
-    checkSievePrefixBatch 850500 1100500 (lastSievePrefix (sieveBatchRows 3))
-      (primeWindowValues sieveWindows04) (sieveBatchRows 4) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch05_checked :
-    checkSievePrefixBatch 1100500 1350500 (lastSievePrefix (sieveBatchRows 4))
-      (primeWindowValues sieveWindows05) (sieveBatchRows 5) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch06_checked :
-    checkSievePrefixBatch 1350500 1600500 (lastSievePrefix (sieveBatchRows 5))
-      (primeWindowValues sieveWindows06) (sieveBatchRows 6) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch07_checked :
-    checkSievePrefixBatch 1600500 1850500 (lastSievePrefix (sieveBatchRows 6))
-      (primeWindowValues sieveWindows07) (sieveBatchRows 7) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch08_checked :
-    checkSievePrefixBatch 1850500 2100500 (lastSievePrefix (sieveBatchRows 7))
-      (primeWindowValues sieveWindows08) (sieveBatchRows 8) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch09_checked :
-    checkSievePrefixBatch 2100500 2350500 (lastSievePrefix (sieveBatchRows 8))
-      (primeWindowValues sieveWindows09) (sieveBatchRows 9) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch10_checked :
-    checkSievePrefixBatch 2350500 2600500 (lastSievePrefix (sieveBatchRows 9))
-      (primeWindowValues sieveWindows10) (sieveBatchRows 10) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch11_checked :
-    checkSievePrefixBatch 2600500 2850500 (lastSievePrefix (sieveBatchRows 10))
-      (primeWindowValues sieveWindows11) (sieveBatchRows 11) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch12_checked :
-    checkSievePrefixBatch 2850500 3100500 (lastSievePrefix (sieveBatchRows 11))
-      (primeWindowValues sieveWindows12) (sieveBatchRows 12) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch13_checked :
-    checkSievePrefixBatch 3100500 3350500 (lastSievePrefix (sieveBatchRows 12))
-      (primeWindowValues sieveWindows13) (sieveBatchRows 13) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch14_checked :
-    checkSievePrefixBatch 3350500 3600500 (lastSievePrefix (sieveBatchRows 13))
-      (primeWindowValues sieveWindows14) (sieveBatchRows 14) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch15_checked :
-    checkSievePrefixBatch 3600500 3850500 (lastSievePrefix (sieveBatchRows 14))
-      (primeWindowValues sieveWindows15) (sieveBatchRows 15) = true := by
-  decide +kernel
-
-set_option maxRecDepth 131072 in
-set_option maxHeartbeats 0 in
-private theorem prefixBatch16_checked :
-    checkSievePrefixBatch 3850500 4000000 (lastSievePrefix (sieveBatchRows 15))
-      (primeWindowValues sieveWindows16) (sieveBatchRows 16) = true := by
-  decide +kernel
 
 set_option maxRecDepth 131072 in
 private theorem sievePrefixTrace_exact :

@@ -1,4 +1,4 @@
-name: Check exact finite-sieve totals
+name: Check batched finite-sieve totals
 
 on:
   push:
@@ -8,10 +8,48 @@ permissions:
   contents: read
   actions: read
 
+env:
+  SOURCE: research/erdos-1095-uniform-lcm
+
 jobs:
-  replay:
+  inputs:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - name: Compile the trace checker and proposals
+        run: |
+          set -eux
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
+          export LEAN_PATH="$PWD/sieve-build"
+          mkdir -p "$LEAN_PATH"
+          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData SievePrefixSums SievePrefixTrace FiniteSievePrefixProposal; do
+            lean -j1 -s 131072 -M 5500 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$module.olean" "$SOURCE/$module.lean"
+          done
+          leanchecker -v SievePrefixTrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefix-inputs
+          path: sieve-build/
+          retention-days: 7
+
+  batches:
+    needs: inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: ['00', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16']
     steps:
       - uses: actions/checkout@v4
       - uses: leanprover/lean-action@v1
@@ -24,6 +62,52 @@ jobs:
           use-mathlib-cache: false
       - uses: actions/download-artifact@v4
         with:
+          name: prefix-inputs
+          path: sieve-build
+      - uses: actions/download-artifact@v4
+        if: matrix.batch != '00'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47647742285
+          name: proof-SieveWindows${{ matrix.batch }}
+          path: sieve-build
+      - name: Compile and replay the prefix batch
+        env:
+          MODULE: SievePrefixBatch${{ matrix.batch }}
+        run: |
+          set -eux
+          elan toolchain install "$(cat lean/lean-toolchain)"
+          export PATH="$(dirname "$(cd lean && elan which lean)"):$PATH"
+          export LEAN_PATH="$PWD/sieve-build"
+          lean -j1 -s 131072 -M 5500 -DwarningAsError=true -R "$SOURCE" -o "$LEAN_PATH/$MODULE.olean" "$SOURCE/$MODULE.lean"
+          leanchecker -v "$MODULE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefix-SievePrefixBatch${{ matrix.batch }}
+          path: sieve-build/SievePrefixBatch${{ matrix.batch }}.olean
+          retention-days: 7
+
+  conclusion:
+    needs: batches
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: prefix-*
+          merge-multiple: true
+          path: sieve-build
+      - uses: actions/download-artifact@v4
+        with:
           github-token: ${{ github.token }}
           run-id: 47647742285
           pattern: proof-SieveWindows*
@@ -32,26 +116,25 @@ jobs:
       - name: Install the pinned Mathlib dependencies
         working-directory: lean
         run: lake exe cache get Mathlib.Data.Rat.Cast.Order Mathlib.Data.Nat.Prime.Defs Mathlib.Data.List.Nodup
-      - name: Compile, audit and replay exact prime sums
+      - name: Compile, audit and replay the exact totals and bounds
         working-directory: lean
         run: |
-          export SIEVE_SRC="$GITHUB_WORKSPACE/research/erdos-1095-uniform-lcm"
+          export SIEVE_SRC="$GITHUB_WORKSPACE/$SOURCE"
           export SIEVE_BUILD="$GITHUB_WORKSPACE/sieve-build"
           lake env bash <<'SH'
           set -eux
           export LEAN_PATH="$SIEVE_BUILD:$LEAN_PATH"
-          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData SieveDensityCap SievePrefixSums SievePrefixTrace FiniteSievePrimeData FiniteSieveTotalsData SievePrimeWindowsSoundness FiniteSievePrimeList FiniteSieveTotals; do
-            lean -j1 -s 262144 -M 5500 -DwarningAsError=true -R "$SIEVE_SRC" -o "$SIEVE_BUILD/$module.olean" "$SIEVE_SRC/$module.lean"
+          for module in FiniteSievePrimeData FiniteSieveTotalsData SieveResidueCounts SieveDensityCap SievePrimeWindowsSoundness FiniteSievePrimeList FiniteSieveTotals; do
+            lean -j1 -s 131072 -M 5500 -DwarningAsError=true -R "$SIEVE_SRC" -o "$SIEVE_BUILD/$module.olean" "$SIEVE_SRC/$module.lean"
           done
           lean --stdin <<'LEAN'
           import FiniteSieveTotals
+          import SieveResidueCounts
           #print axioms ErdosSelfridgeInterval.finiteSieveTotals_exact
+          #print axioms ErdosSelfridgeInterval.finiteSieveMargins_atLeast463
+          #print axioms ErdosSelfridgeInterval.finiteSieveMargins_attain463
           #print axioms ErdosSelfridgeInterval.finiteSieveBounds
+          #print axioms ErdosSelfridgeInterval.residueUnionCount_discrepancy
           LEAN
-          leanchecker -v FiniteSieveTotalsData FiniteSieveTotals
+          leanchecker -v FiniteSieveTotalsData FiniteSieveTotals SieveResidueCounts
           SH
-      - uses: actions/upload-artifact@v4
-        with:
-          name: finite-sieve-exact-totals
-          path: sieve-build/FiniteSieveTotals.olean
-          retention-days: 7

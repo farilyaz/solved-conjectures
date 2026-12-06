@@ -15,6 +15,9 @@ def zero : SievePrefix := ⟨0, 0, 0, 0, 0⟩
 theorem add_assoc (a b c : SievePrefix) : (a.add b).add c = a.add (b.add c) := by
   cases a <;> cases b <;> cases c <;> simp [add, Nat.add_assoc]
 
+theorem add_zero (a : SievePrefix) : a.add zero = a := by
+  cases a <;> simp [add, zero]
+
 theorem zero_add (a : SievePrefix) : zero.add a = a := by
   cases a <;> simp [add, zero]
 
@@ -185,5 +188,66 @@ theorem readSieveBlockTotals_sound {ps : List Nat} {rows : List SievePrefixRow}
           rw [← hexact, readSievePrefix_sound h hy, readSievePrefix_sound h hz,
             readSievePrefix_sound h ha, readSievePrefix_sound h hb]
           exact totalsFromPrefixes_eq block ps hgeo
+
+/-- A trace batch proves every row and its final running total relative to its input total. -/
+structure ExactSievePrefixBatch (lo hi : Nat) (initial final : SievePrefix)
+    (primes : List Nat) (rows : List SievePrefixRow) : Prop where
+  primeBounds : ∀ p ∈ primes, lo < p ∧ p ≤ hi
+  rowBounds : ∀ r ∈ rows, lo < r.cutoff ∧ r.cutoff ≤ hi
+  rowExact : ∀ r ∈ rows, r.totals = initial.add (sievePrefix primes r.cutoff)
+  finalExact : final = initial.add (sievePrefix primes hi)
+
+def lastSievePrefix (rows : List SievePrefixRow) : SievePrefix :=
+  (rows.getLast?.map SievePrefixRow.totals).getD SievePrefix.zero
+
+def checkSievePrefixBatch (lo hi : Nat) (initial : SievePrefix)
+    (primes : List Nat) (rows : List SievePrefixRow) : Bool :=
+  checkSievePrefixTrace lo initial primes rows &&
+    primes.all (fun p => decide (p ≤ hi)) &&
+    rows.all (fun row => decide (lo < row.cutoff ∧ row.cutoff ≤ hi)) &&
+    rows.getLast?.any (fun row => row.cutoff == hi)
+
+theorem checkSievePrefixBatch_sound {lo hi : Nat} {initial : SievePrefix}
+    {primes : List Nat} {rows : List SievePrefixRow}
+    (h : checkSievePrefixBatch lo hi initial primes rows = true) :
+    ExactSievePrefixBatch lo hi initial (lastSievePrefix rows) primes rows := by
+  simp only [checkSievePrefixBatch, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨hlo, hexact⟩ := checkSievePrefixTrace_aux h.1.1.1
+  refine ⟨fun p hp => ⟨hlo p hp, h.1.1.2 p hp⟩, h.1.2, hexact, ?_⟩
+  cases hlast : rows.getLast? with
+  | none => simp [hlast] at h
+  | some row =>
+    have hstop : row.cutoff = hi := by simpa [hlast] using h.2
+    simpa [lastSievePrefix, hlast, hstop] using hexact row (List.mem_of_getLast? hlast)
+
+theorem ExactSievePrefixBatch.append {lo mid hi : Nat}
+    {initial middle final : SievePrefix} {as bs : List Nat} {left right : List SievePrefixRow}
+    (a : ExactSievePrefixBatch lo mid initial middle as left)
+    (b : ExactSievePrefixBatch mid hi middle final bs right)
+    (hlo : lo ≤ mid) (hhi : mid ≤ hi) :
+    ExactSievePrefixBatch lo hi initial final (as ++ bs) (left ++ right) := by
+  have hrightZero {cutoff : Nat} (hc : cutoff ≤ mid) :
+      sievePrefix bs cutoff = SievePrefix.zero :=
+    sievePrefix_eq_zero fun p hp => Nat.lt_of_le_of_lt hc (b.primeBounds p hp).1
+  have hleftFixed {cutoff : Nat} (hc : mid ≤ cutoff) :
+      sievePrefix as mid = sievePrefix as cutoff :=
+    sievePrefix_eq_of_all_le (fun p hp => (a.primeBounds p hp).2) hc
+  constructor
+  · intro p hp
+    rcases List.mem_append.mp hp with ha | hb
+    · exact ⟨(a.primeBounds p ha).1, Nat.le_trans (a.primeBounds p ha).2 hhi⟩
+    · exact ⟨Nat.lt_of_le_of_lt hlo (b.primeBounds p hb).1, (b.primeBounds p hb).2⟩
+  · intro row hrow
+    rcases List.mem_append.mp hrow with ha | hb
+    · exact ⟨(a.rowBounds row ha).1, Nat.le_trans (a.rowBounds row ha).2 hhi⟩
+    · exact ⟨Nat.lt_of_le_of_lt hlo (b.rowBounds row hb).1, (b.rowBounds row hb).2⟩
+  · intro row hrow
+    rw [sievePrefix_append]
+    rcases List.mem_append.mp hrow with ha | hb
+    · rw [a.rowExact row ha, hrightZero (a.rowBounds row ha).2, SievePrefix.add_zero]
+    · rw [b.rowExact row hb, a.finalExact, SievePrefix.add_assoc,
+        hleftFixed (Nat.le_of_lt (b.rowBounds row hb).1)]
+  · rw [b.finalExact, a.finalExact, SievePrefix.add_assoc, sievePrefix_append, hleftFixed hhi]
+
 
 end ErdosSelfridgeInterval

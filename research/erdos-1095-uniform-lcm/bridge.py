@@ -67,9 +67,9 @@ def blocks(start):
         a = b + 1
 
 
-def prefix_trace(start):
+def prefix_trace(start, boundaries=()):
     """Propose interval lengths and running totals at all block cutoffs."""
-    cutoffs = sorted({cutoff for parameters in blocks(start) for cutoff in parameters})
+    cutoffs = sorted({cutoff for parameters in blocks(start) for cutoff in parameters}.union(boundaries))
     previous = 0
     for cutoff in cutoffs:
         count = bisect_right(primes, cutoff)
@@ -97,12 +97,18 @@ if __name__ == '__main__':
                         help='print the five untrusted numeric inputs per block for Lean')
     output.add_argument('--emit-prefix-trace', action='store_true',
                         help='print the proposed cutoff intervals and running totals for Lean')
+    parser.add_argument('--prefix-boundary', action='append', type=int, default=[],
+                        help='include an additional cutoff when emitting the prefix trace')
     args = parser.parse_args()
+    if args.prefix_boundary and not args.emit_prefix_trace:
+        parser.error('--prefix-boundary requires --emit-prefix-trace')
+    if any(not 0 < boundary <= LIMIT for boundary in args.prefix_boundary):
+        parser.error('--prefix-boundary must lie in the finite sieve range')
     if args.emit_block_totals:
         for parameters in blocks(100_000):
             print(*block_totals(*parameters))
     elif args.emit_prefix_trace:
-        for row in prefix_trace(100_000):
+        for row in prefix_trace(100_000, args.prefix_boundary):
             print(*row)
     else:
         verify(100_000)

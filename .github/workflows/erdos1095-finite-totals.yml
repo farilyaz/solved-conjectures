@@ -1,0 +1,57 @@
+name: Check exact finite-sieve totals
+
+on:
+  push:
+    branches: [codex/erdos1095-finite-totals-check]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: lean
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47647742285
+          pattern: proof-SieveWindows*
+          merge-multiple: true
+          path: sieve-build
+      - name: Install the pinned Mathlib dependencies
+        working-directory: lean
+        run: lake exe cache get Mathlib.Data.Rat.Cast.Order Mathlib.Data.Nat.Prime.Defs Mathlib.Data.List.Nodup
+      - name: Compile, audit and replay exact prime sums
+        working-directory: lean
+        run: |
+          export SIEVE_SRC="$GITHUB_WORKSPACE/research/erdos-1095-uniform-lcm"
+          export SIEVE_BUILD="$GITHUB_WORKSPACE/sieve-build"
+          lake env bash <<'SH'
+          set -eux
+          export LEAN_PATH="$SIEVE_BUILD:$LEAN_PATH"
+          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData SieveDensityCap SievePrefixSums SievePrefixTrace SievePrimeWindowsSoundness FiniteSievePrimeList FiniteSieveTotals; do
+            lean -j1 -s 262144 -M 5500 -DwarningAsError=true -R "$SIEVE_SRC" -o "$SIEVE_BUILD/$module.olean" "$SIEVE_SRC/$module.lean"
+          done
+          lean --stdin <<'LEAN'
+          import FiniteSieveTotals
+          #print axioms ErdosSelfridgeInterval.finiteSieveTotals_exact
+          #print axioms ErdosSelfridgeInterval.finiteSieveBounds
+          LEAN
+          leanchecker -v FiniteSieveTotals
+          SH
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finite-sieve-exact-totals
+          path: sieve-build/FiniteSieveTotals.olean
+          retention-days: 7

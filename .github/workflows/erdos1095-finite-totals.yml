@@ -40,7 +40,7 @@ jobs:
           lake env bash <<'SH'
           set -eux
           export LEAN_PATH="$SIEVE_BUILD:$LEAN_PATH"
-          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData SieveDensityCap SievePrefixSums SievePrefixTrace SievePrimeWindowsSoundness FiniteSievePrimeList FiniteSieveTotals; do
+          for module in SieveBlockGeometry SieveMargins SieveMarginArithmetic SievePrimeMask SievePrimeWindowsData SieveDensityCap SievePrefixSums SievePrefixTrace FiniteSievePrimeData FiniteSieveTotalsData SievePrimeWindowsSoundness FiniteSievePrimeList FiniteSieveTotals; do
             lean -j1 -s 262144 -M 5500 -DwarningAsError=true -R "$SIEVE_SRC" -o "$SIEVE_BUILD/$module.olean" "$SIEVE_SRC/$module.lean"
           done
           lean --stdin <<'LEAN'
@@ -48,7 +48,7 @@ jobs:
           #print axioms ErdosSelfridgeInterval.finiteSieveTotals_exact
           #print axioms ErdosSelfridgeInterval.finiteSieveBounds
           LEAN
-          leanchecker -v FiniteSieveTotals
+          leanchecker -v FiniteSieveTotalsData FiniteSieveTotals
           SH
       - uses: actions/upload-artifact@v4
         with:

@@ -64,7 +64,7 @@ structure SievePrefix where
   squares : Nat
   inverse : Nat
   count : Nat
-  deriving Lean.ToExpr
+  deriving Lean.ToExpr, DecidableEq
 
 def sievePrefix (bases : List Nat) (cutoff : Nat) : SievePrefix where
   lowBits := weightedThrough Nat.log2 bases cutoff
